@@ -1,0 +1,110 @@
+name: Build firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: OpenWrt branch, exact release or latest (blank for project default)
+        type: string
+      publish:
+        description: Publish release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      artifact: ${{ steps.result.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install ImageBuilder dependencies
+        run: |
+          echo "BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y --no-upgrade --no-install-recommends build-essential curl gawk gnupg zstd \
+            xz-utils file wget unzip rsync python3 python3-setuptools libncurses-dev zlib1g-dev \
+            bzip2 gzip patch diffutils perl util-linux jq
+      - name: Allow ImageBuilder user namespaces on Ubuntu 24.04
+        run: |
+          if ! unshare --user --map-root-user true 2>/dev/null; then
+            sudo apparmor_parser -r <<'PROFILE'
+          abi <abi/4.0>,
+          profile flint2-unshare /usr/bin/unshare flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+            unshare --user --map-root-user true
+          fi
+      - name: Resolve ImageBuilder cache key
+        id: builder
+        env:
+          VERSION: ${{ inputs.version }}
+          PREPARE_CACHE: 'true'
+        run: ./build.sh "$VERSION"
+      - uses: actions/cache@v5
+        with:
+          path: build/cache/${{ steps.builder.outputs.archive }}
+          key: imagebuilder-${{ steps.builder.outputs.digest }}
+      - name: Build sysupgrade
+        env:
+          VERSION: ${{ steps.builder.outputs.version }}
+          IMAGEBUILDER_CACHE: build/cache
+        run: ./build.sh "$VERSION"
+      - name: Verify firmware files
+        id: result
+        run: |
+          cd build/firmware
+          sha256sum -c SHA256SUMS
+          version=$(jq -er '.version.release // .version.version' metadata.json)
+          artifact=$(basename -- *.manifest .manifest)
+          test -s "$artifact-sysupgrade.bin"
+          echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
+          {
+            echo '### GL.iNet Flint 2 (GL-MT6000)'
+            echo
+            echo '| Component | Value |'
+            echo '|---|---|'
+            echo "| OpenWrt | $version |"
+            awk '$1 ~ /^(dnsmasq(-full)?|nftables(-json)?|kernel|nikki|mihomo-meta|luci-app-nikki)$/ {print "|", $1, "|", $NF, "|"}' *.manifest
+            echo "| Image size | $(stat -c %s *.bin | numfmt --to=iec-i --suffix=B) |"
+            echo "| Packages | $(awk 'NF {n++} END {print n}' *.manifest) |"
+            echo "| Build time | $(($(date +%s) - BUILD_START)) s |"
+            awk '/\.bin$/ {print "| Image SHA256 | `" $1 "` |"}' SHA256SUMS
+          } > summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.result.outputs.artifact }}
+          path: build/firmware/
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    if: inputs.publish
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: firmware
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.artifact }}
+        run: |
+          cd firmware
+          sha256sum -c SHA256SUMS
+          version=$(jq -er '.version.release // .version.version' metadata.json)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Flint 2 · OpenWrt $version · #$GITHUB_RUN_NUMBER" \
+            --notes-file summary.md *.bin *.manifest metadata.json packages.requested SHA256SUMS

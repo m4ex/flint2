@@ -1,0 +1,16 @@
+# LuCI
+luci
+luci-ssl
+luci-app-package-manager
+
+# Proxy
+luci-app-nikki
+nikki
+mihomo-meta
+
+# Firmware updates
+luci-app-attendedsysupgrade
+owut
+
+# Network diagnostics
+tcpdump
