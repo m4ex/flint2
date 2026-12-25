@@ -17,7 +17,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     outputs:
       artifact: ${{ steps.result.outputs.artifact }}
     steps:
@@ -56,15 +56,26 @@ jobs:
         env:
           VERSION: ${{ steps.builder.outputs.version }}
           IMAGEBUILDER_CACHE: build/cache
-        run: ./build.sh "$VERSION"
+          APK_KEY_SHA256: ${{ vars.APK_KEY_SHA256 }}
+        run: |
+          VARIANT=base ./build.sh "$VERSION"
+          VARIANT=full ./build.sh "$VERSION"
       - name: Verify firmware files
         id: result
         run: |
-          cd build/firmware
-          sha256sum -c SHA256SUMS
-          version=$(jq -er '.version.release // .version.version' metadata.json)
-          artifact=$(basename -- *.manifest .manifest)
-          test -s "$artifact-sysupgrade.bin"
+          cd build
+          mkdir firmware
+          version=$(jq -er '.version.release // .version.version' base/metadata.json)
+          artifact=flint2-$version-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT
+          for variant in base full; do
+            (cd "$variant" && sha256sum -c SHA256SUMS)
+            prefix=$artifact-$variant
+            cp "$variant/$prefix"{.manifest,-sysupgrade.bin} firmware/
+            cp "$variant/metadata.json" "firmware/$prefix-metadata.json"
+            cp "$variant/packages.requested" "firmware/$prefix-packages.requested"
+          done
+          cd firmware
+          sha256sum -- * > SHA256SUMS
           echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
           {
             echo '### GL.iNet Flint 2 (GL-MT6000)'
@@ -72,11 +83,12 @@ jobs:
             echo '| Component | Value |'
             echo '|---|---|'
             echo "| OpenWrt | $version |"
-            awk '$1 ~ /^(dnsmasq(-full)?|nftables(-json)?|kernel|nikki|mihomo-meta|luci-app-nikki)$/ {print "|", $1, "|", $NF, "|"}' *.manifest
-            echo "| Image size | $(stat -c %s *.bin | numfmt --to=iec-i --suffix=B) |"
-            echo "| Packages | $(awk 'NF {n++} END {print n}' *.manifest) |"
+            for variant in base full; do
+              echo "| $variant | $(stat -c %s *-$variant-sysupgrade.bin | numfmt --to=iec-i --suffix=B), $(wc -l < "$artifact-$variant.manifest") packages |"
+            done
+            awk '$1 ~ /^(dnsmasq(-full)?|nftables(-json)?|kernel|nikki|mihomo-meta|luci-app-nikki|vmagent|prometheus-node-exporter-lua)$/ {print "| full:", $1, "|", $NF, "|"}' *-full.manifest
             echo "| Build time | $(($(date +%s) - BUILD_START)) s |"
-            awk '/\.bin$/ {print "| Image SHA256 | `" $1 "` |"}' SHA256SUMS
+            awk '/\.bin$/ {print "|", $2, "| `" $1 "` |"}' SHA256SUMS
           } > summary.md
           cat summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
@@ -104,7 +116,7 @@ jobs:
         run: |
           cd firmware
           sha256sum -c SHA256SUMS
-          version=$(jq -er '.version.release // .version.version' metadata.json)
+          version=$(jq -er '.version.release // .version.version' *-base-metadata.json)
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Flint 2 · OpenWrt $version · #$GITHUB_RUN_NUMBER" \
-            --notes-file summary.md *.bin *.manifest metadata.json packages.requested SHA256SUMS
+            --notes-file summary.md *.bin *.manifest *-metadata.json *-packages.requested SHA256SUMS

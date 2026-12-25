@@ -1,0 +1,47 @@
+name: Build APK repository
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to GitHub Pages
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency: flint2-apk
+
+jobs:
+  build:
+    if: ${{ !inputs.publish || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y build-essential gawk zstd libncurses-dev zlib1g-dev python3-setuptools rsync unzip qemu-user
+          bash build-apk.sh build
+      - name: Sign and validate repository
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          APK_SIGNING_KEY: ${{ inputs.publish && secrets.APK_SIGNING_KEY || '' }}
+          APK_KEY_SHA256: ${{ vars.APK_KEY_SHA256 }}
+        run: bash build-apk.sh sign
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/pages
+
+  deploy:
+    if: inputs.publish
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/deploy-pages@v5

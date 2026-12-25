@@ -1,0 +1,13 @@
+# Monitoring
+vmagent
+prometheus-node-exporter-lua
+prometheus-node-exporter-lua-openwrt
+prometheus-node-exporter-lua-filesystem
+prometheus-node-exporter-lua-netstat
+prometheus-node-exporter-lua-snmp6
+prometheus-node-exporter-lua-thermal
+prometheus-node-exporter-lua-hwmon
+prometheus-node-exporter-lua-ethtool
+prometheus-node-exporter-lua-wifi
+prometheus-node-exporter-lua-wifi_stations
+prometheus-node-exporter-lua-textfile
