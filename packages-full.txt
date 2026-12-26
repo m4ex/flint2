@@ -1,7 +1,10 @@
 # Monitoring
 vmagent
 mihomo-exporter
+nlbwmon
+luci-app-nlbwmon
 prometheus-node-exporter-lua
+prometheus-node-exporter-lua-nlbwmon
 prometheus-node-exporter-lua-openwrt
 prometheus-node-exporter-lua-filesystem
 prometheus-node-exporter-lua-netstat
