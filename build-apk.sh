@@ -6,6 +6,7 @@ source ./openwrt.sh
 path=$(apk_path "$OPENWRT_BRANCH")
 site=$PWD/build/pages
 repo=$site/$path
+names=(vmagent mihomo-exporter)
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -30,12 +31,14 @@ if [[ ${1:-} == build ]]; then
   tar --zstd -xf "$archive"
   cd - >/dev/null
 
-  # The package recipe installs the upstream ARM64 binary without compiling Go.
+  # Install the upstream ARM64 binaries without compiling Go.
   sdk=$work/${archive%.tar.zst}
-  cp -R packages/vmagent "$sdk/package/"
-  echo CONFIG_PACKAGE_vmagent=m > "$sdk/.config"
+  cp -R "${names[@]/#/packages/}" "$sdk/package/"
+  printf 'CONFIG_PACKAGE_%s=m\n' "${names[@]}" > "$sdk/.config"
   make -C "$sdk" defconfig
-  make -C "$sdk" package/vmagent/compile V=s
+  for name in "${names[@]}"; do
+    make -C "$sdk" "package/$name/compile" V=s
+  done
 
   # OpenWrt bundles apk as a launcher next to the hidden executable.
   mkdir -p build/host/bin
@@ -43,11 +46,12 @@ if [[ ${1:-} == build ]]; then
   cp -a "$sdk/staging_dir/host/lib" build/host/
   build/host/bin/apk --version
 
-  # Only vmagent goes to the signing step, not the SDK's runtime packages.
-  mapfile -t built < <(find "$sdk/bin" -type f -name 'vmagent-*.apk')
-  [[ ${#built[@]} == 1 ]]
-  cp "${built[0]}" build/
-  sha256sum "build/${built[0]##*/}" > build/unsigned.sha256
+  for name in "${names[@]}"; do
+    mapfile -t built < <(find "$sdk/bin" -type f -name "$name-*.apk")
+    [[ ${#built[@]} == 1 ]]
+    cp "${built[0]}" build/
+    sha256sum "build/${built[0]##*/}"
+  done > build/unsigned.sha256
   exit 0
 fi
 
@@ -73,29 +77,34 @@ cp "$site/public-key.pem" "$work/keys/flint2.pem"
 
 # Only accept the unsigned SDK output from the preceding build step.
 apk=$PWD/build/host/bin/apk
-packages=(build/vmagent-*.apk)
-[[ ${#packages[@]} == 1 && -f ${packages[0]} ]]
-sha256sum "${packages[0]}" | cmp - build/unsigned.sha256
-cp "${packages[0]}" "$repo/"
+packages=(build/vmagent-*.apk build/mihomo-exporter-*.apk)
+[[ ${#packages[@]} == 2 ]]
+sha256sum "${packages[@]}" | cmp - build/unsigned.sha256
+cp "${packages[@]}" "$repo/"
 cd "$repo"
-pkg=${packages[0]##*/}
-
-# mkpkg emits no signature. Permit unsigned input only for the initial signing.
-"$apk" adbsign --allow-untrusted --sign "$key" "$pkg"
-
-# Verify the signature and compare the packaged binary with the upstream digest.
 trusted=(--keys-dir "$work/keys")
-"$apk" verify "${trusted[@]}" "$pkg"
-mkdir "$work/root"
-"$apk" extract "${trusted[@]}" --destination "$work/root" "$pkg"
-bin=$work/root/usr/bin/vmagent
-echo "ac6a052c9c3ebba50a61cf76df26945b09a5e394a728870f2834f56fea138cca  $bin" | sha256sum -c -
-file "$bin" | grep 'ARM aarch64.*statically linked'
+packages=("${packages[@]##*/}")
+for i in "${!names[@]}"; do
+  name=${names[i]}
+  pkg=${packages[i]}
+  [[ $pkg =~ ^$name-([0-9.]+)-r[0-9]+\.apk$ ]]
+  version=${BASH_REMATCH[1]}
+  "$apk" adbsign --allow-untrusted --sign "$key" "$pkg"
+  "$apk" verify "${trusted[@]}" "$pkg"
+  mkdir "$work/$name"
+  "$apk" extract "${trusted[@]}" --destination "$work/$name" "$pkg"
+  bin=$work/$name/usr/bin/$name
+  case $name in
+    vmagent) digest=ac6a052c9c3ebba50a61cf76df26945b09a5e394a728870f2834f56fea138cca ;;
+    mihomo-exporter) digest=6aae8f07d02a2144b25874ac51edf970d8562de5599aa33e92787beb127c314f ;;
+  esac
+  echo "$digest  $bin" | sha256sum -c -
+  file "$bin" | grep 'ARM aarch64.*statically linked'
+  qemu-aarch64 "$bin" --version 2>&1 | grep -F "$version"
+done
 
-# Run the ARM64 binary under QEMU to check its version and scrape configuration.
-qemu-aarch64 "$bin" -version 2>&1 | grep -F "$(sed -E 's/^vmagent-(.*)-r[0-9]+.apk$/\1/' <<< "$pkg")"
-qemu-aarch64 "$bin" \
-  -promscrape.config="$work/root/etc/vmagent/scrape.yaml" \
+qemu-aarch64 "$work/vmagent/usr/bin/vmagent" \
+  -promscrape.config="$work/vmagent/etc/vmagent/scrape.yaml" \
   -promscrape.config.dryRun \
   -remoteWrite.url=http://127.0.0.1/api/v1/write
 
@@ -104,22 +113,32 @@ if [[ ${PUBLISH:-false} == true ]]; then
   url=$APK_REPOSITORY/$path
   status=$(curl -sS --max-time 30 --retry 3 -o "$work/latest" -w '%{http_code}' "$url/latest")
   if [[ $status == 200 ]]; then
-    old=$(cat "$work/latest")
-    [[ $old =~ ^vmagent-[0-9.]+-r[0-9]+\.apk$ && $old != "$pkg" ]] || { echo 'Bump PKG_RELEASE before publishing'; exit 1; }
-    fetch -o "$old" "$url/$old"
-    "$apk" verify "${trusted[@]}" "$old"
+    while read -r old; do
+      [[ $old =~ ^(vmagent|mihomo-exporter)-[0-9.]+-r[0-9]+\.apk$ ]]
+      name=${BASH_REMATCH[1]}
+      fetch -o "$work/$old" "$url/$old"
+      "$apk" verify "${trusted[@]}" "$work/$old"
+      if [[ -f $old ]]; then
+        mkdir "$work/$old.root"
+        "$apk" extract "${trusted[@]}" --destination "$work/$old.root" "$work/$old"
+        diff -qr "$work/$name" "$work/$old.root" || { echo "Bump PKG_RELEASE for $name"; exit 1; }
+      fi
+      mv "$work/$old" "$old"
+    done < "$work/latest"
   else
     [[ $status == 404 ]]
   fi
 fi
 
 # Index both revisions and record the current one for the next deployment.
-echo "$pkg" > latest
+printf '%s\n' "${packages[@]}" > latest
 "$apk" mkndx "${trusted[@]}" --sign "$key" --output packages.adb ./*.apk
 
 # Confirm a client using only this repository fetches the new package.
 mkdir "$work/check"
 "$apk" fetch "${trusted[@]}" --arch "$OPENWRT_ARCH" --no-cache \
   --repositories-file /dev/null --repository "file://$repo/packages.adb" \
-  --output "$work/check" vmagent
-cmp "$pkg" "$work/check/$pkg"
+  --output "$work/check" "${names[@]}"
+for pkg in "${packages[@]}"; do
+  cmp "$pkg" "$work/check/$pkg"
+done

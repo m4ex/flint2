@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=vmagent
 PKG_VERSION:=1.112.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=Apache-2.0
 PKG_SOURCE:=vmutils-linux-arm64-v$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v$(PKG_VERSION)/

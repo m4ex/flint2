@@ -21,7 +21,7 @@ The `full` image already includes the feed and packages. Otherwise copy the trus
 ```sh
 echo https://m4ex.github.io/flint2/openwrt-25.12/aarch64_cortex-a53/flint2/packages.adb > /etc/apk/repositories.d/flint2.list
 apk update
-apk add vmagent
+apk add vmagent mihomo-exporter
 ```
 
 Restrict the write endpoint to the router on the VPS. Replace the placeholder with its VPN address. No credentials are used. Disk buffering is disabled; outages can cause gaps.
@@ -37,3 +37,16 @@ sysupgrade -l | grep vmagent
 ```
 
 Edit `/etc/vmagent/scrape.yaml` for intervals and targets. Restart after edits. To update, run `apk update` then `apk add --upgrade vmagent`. Check `/etc/config/vmagent` and the scrape file after upgrades. Keep settings during sysupgrade; `base` requires reinstalling monitoring packages.
+
+## Mihomo Exporter
+
+The exporter starts by default, reads `nikki.mixin.api_secret` at startup and connects to `127.0.0.1:9090`. Check that both streams report `1`:
+
+```sh
+/etc/init.d/mihomo-exporter restart
+curl -fsS http://127.0.0.1:9091/metrics | grep '^mihomo_exporter_stream_connected'
+```
+
+vmagent forwards total and per-proxy bytes (including `DIRECT`), active connections and stream status every 30 seconds. Per-proxy counters can miss short connections. If an upgrade preserved an older scrape file, merge the `mihomo` job from [scrape.yaml](../packages/vmagent/files/scrape.yaml) and restart vmagent.
+
+For exporter updates, pin the upstream Linux ARM64 archive version and SHA256 in `packages/mihomo-exporter/Makefile` and the extracted binary SHA256 in `build-apk.sh`.

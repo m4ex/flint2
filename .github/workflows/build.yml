@@ -86,7 +86,7 @@ jobs:
             for variant in base full; do
               echo "| $variant | $(stat -c %s *-$variant-sysupgrade.bin | numfmt --to=iec-i --suffix=B), $(wc -l < "$artifact-$variant.manifest") packages |"
             done
-            awk '$1 ~ /^(dnsmasq(-full)?|nftables(-json)?|kernel|nikki|mihomo-meta|luci-app-nikki|vmagent|prometheus-node-exporter-lua)$/ {print "| full:", $1, "|", $NF, "|"}' *-full.manifest
+            awk '$1 ~ /^(dnsmasq(-full)?|nftables(-json)?|kernel|nikki|mihomo-meta|luci-app-nikki|vmagent|mihomo-exporter|prometheus-node-exporter-lua)$/ {print "| full:", $1, "|", $NF, "|"}' *-full.manifest
             echo "| Build time | $(($(date +%s) - BUILD_START)) s |"
             awk '/\.bin$/ {print "|", $2, "| `" $1 "` |"}' SHA256SUMS
           } > summary.md

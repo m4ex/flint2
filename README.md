@@ -4,7 +4,7 @@ Custom OpenWrt firmware for GL.iNet Flint 2 (GL-MT6000) with LuCI, Nikki and Mih
 
 ## Download
 
-Get the latest sysupgrade image from [Releases](https://github.com/m4ex/flint2/releases). The `base` image uses `packages.txt`. The `full` image adds `packages-full.txt` (vmagent, Node Exporter and collectors).
+Get the latest sysupgrade image from [Releases](https://github.com/m4ex/flint2/releases). The `base` image uses `packages.txt`. The `full` image adds `packages-full.txt` (vmagent, Mihomo Exporter, Node Exporter and collectors).
 
 ## Build
 
