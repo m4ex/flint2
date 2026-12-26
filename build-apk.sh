@@ -6,7 +6,7 @@ source ./openwrt.sh
 path=$(apk_path "$OPENWRT_BRANCH")
 site=$PWD/build/pages
 repo=$site/$path
-names=(vmagent mihomo-exporter prometheus-node-exporter-lua-nlbwmon)
+names=(vmagent mihomo-exporter prometheus-node-exporter-lua-nlbwmon prometheus-snmp-exporter)
 src=$PWD/packages
 
 work=$(mktemp -d)
@@ -102,6 +102,7 @@ for i in "${!names[@]}"; do
     prometheus-node-exporter-lua-nlbwmon)
       cmp "$src/$name/files/nlbwmon.lua" "$work/$name/usr/lib/lua/prometheus-collectors/nlbwmon.lua"
       continue ;;
+    prometheus-snmp-exporter) digest=4d937cdbdd766a398b9402e1427d348a5c1b5e2200a78bcb751a7a5e4e913696 ;;
     vmagent) digest=ac6a052c9c3ebba50a61cf76df26945b09a5e394a728870f2834f56fea138cca ;;
     mihomo-exporter) digest=6aae8f07d02a2144b25874ac51edf970d8562de5599aa33e92787beb127c314f ;;
   esac
@@ -110,8 +111,16 @@ for i in "${!names[@]}"; do
   qemu-aarch64 "$bin" --version 2>&1 | grep -F "$version"
 done
 
+snmp=$work/prometheus-snmp-exporter
+conf=$snmp/etc/prometheus-snmp-exporter
+cmp "$src/prometheus-snmp-exporter/files/auth.yml" "$conf/auth.yml"
+qemu-aarch64 "$snmp/usr/bin/prometheus-snmp-exporter" --dry-run \
+  --config.file="$conf/snmp.yml" --config.file="$conf/auth.yml"
+
+# Validate the optional Synology jobs alongside the default jobs.
+sed 's/^#  /  /' "$work/vmagent/etc/vmagent/scrape.yaml" > "$work/scrape.yaml"
 qemu-aarch64 "$work/vmagent/usr/bin/vmagent" \
-  -promscrape.config="$work/vmagent/etc/vmagent/scrape.yaml" \
+  -promscrape.config="$work/scrape.yaml" \
   -promscrape.config.dryRun \
   -remoteWrite.url=http://127.0.0.1/api/v1/write
 

@@ -1,0 +1,29 @@
+#!/bin/sh /etc/rc.common
+
+START=98
+USE_PROCD=1
+
+start_service() {
+	local enabled listen level modules auth=/etc/prometheus-snmp-exporter/auth.yml
+	config_load prometheus_snmp_exporter
+	config_get_bool enabled main enabled 0
+	[ "$enabled" = 1 ] || return 0
+	config_get listen main listen_address 127.0.0.1:9116
+	config_get level main log_level warn
+	config_get modules main config_file /etc/prometheus-snmp-exporter/snmp.yml
+
+	chown root:snmpexp "$auth" && chmod 0640 "$auth" || return 1
+	procd_open_instance
+	procd_set_param user snmpexp
+	procd_set_param command /usr/bin/prometheus-snmp-exporter \
+		"--web.listen-address=$listen" "--log.level=$level" \
+		"--config.file=$modules" "--config.file=$auth"
+	procd_set_param file "$modules" "$auth"
+	procd_set_param respawn
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger prometheus_snmp_exporter
+}

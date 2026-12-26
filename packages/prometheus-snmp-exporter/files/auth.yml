@@ -1,0 +1,10 @@
+# Replace locally before enabling the service. Keep root:snmpexp 0640.
+auths:
+  synology_v3:
+    version: 3
+    security_level: authPriv
+    username: '<SNMP_USERNAME>'
+    auth_protocol: SHA
+    password: '<SNMP_AUTH_PASSWORD>'
+    priv_protocol: AES
+    priv_password: '<SNMP_PRIV_PASSWORD>'

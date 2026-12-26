@@ -1,6 +1,8 @@
 # Monitoring
 vmagent
 mihomo-exporter
+prometheus-snmp-exporter
+snmp-utils-ssl
 nlbwmon
 luci-app-nlbwmon
 prometheus-node-exporter-lua
