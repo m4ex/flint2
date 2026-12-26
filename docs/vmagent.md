@@ -16,6 +16,8 @@ For upstream updates change `PKG_VERSION`, `PKG_HASH` in `packages/vmagent/Makef
 
 ## Existing OpenWrt 25.12 router (aarch64_cortex-a53)
 
+See [nlbwmon](nlbwmon.md) for per-device traffic on the `openwrt` job.
+
 The `full` image already includes the feed and packages. Otherwise copy the trusted `public.pem` from your workstation to `/etc/apk/keys/flint2.pem` on the router. With the Lua exporter installed:
 
 ```sh

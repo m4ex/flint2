@@ -23,7 +23,8 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get -qq update
-          sudo apt-get -qq install -y build-essential gawk zstd libncurses-dev zlib1g-dev python3-setuptools rsync unzip qemu-user
+          sudo apt-get -qq install -y build-essential gawk zstd libncurses-dev zlib1g-dev python3-setuptools rsync unzip qemu-user lua5.1
+          lua5.1 tests/nlbwmon.lua
           bash build-apk.sh build
       - name: Sign and validate repository
         env:

@@ -6,7 +6,8 @@ source ./openwrt.sh
 path=$(apk_path "$OPENWRT_BRANCH")
 site=$PWD/build/pages
 repo=$site/$path
-names=(vmagent mihomo-exporter)
+names=(vmagent mihomo-exporter prometheus-node-exporter-lua-nlbwmon)
+src=$PWD/packages
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -77,8 +78,11 @@ cp "$site/public-key.pem" "$work/keys/flint2.pem"
 
 # Only accept the unsigned SDK output from the preceding build step.
 apk=$PWD/build/host/bin/apk
-packages=(build/vmagent-*.apk build/mihomo-exporter-*.apk)
-[[ ${#packages[@]} == 2 ]]
+packages=()
+for name in "${names[@]}"; do
+  packages+=(build/"$name"-*.apk)
+done
+[[ ${#packages[@]} == ${#names[@]} ]]
 sha256sum "${packages[@]}" | cmp - build/unsigned.sha256
 cp "${packages[@]}" "$repo/"
 cd "$repo"
@@ -95,6 +99,9 @@ for i in "${!names[@]}"; do
   "$apk" extract "${trusted[@]}" --destination "$work/$name" "$pkg"
   bin=$work/$name/usr/bin/$name
   case $name in
+    prometheus-node-exporter-lua-nlbwmon)
+      cmp "$src/$name/files/nlbwmon.lua" "$work/$name/usr/lib/lua/prometheus-collectors/nlbwmon.lua"
+      continue ;;
     vmagent) digest=ac6a052c9c3ebba50a61cf76df26945b09a5e394a728870f2834f56fea138cca ;;
     mihomo-exporter) digest=6aae8f07d02a2144b25874ac51edf970d8562de5599aa33e92787beb127c314f ;;
   esac
@@ -114,8 +121,9 @@ if [[ ${PUBLISH:-false} == true ]]; then
   status=$(curl -sS --max-time 30 --retry 3 -o "$work/latest" -w '%{http_code}' "$url/latest")
   if [[ $status == 200 ]]; then
     while read -r old; do
-      [[ $old =~ ^(vmagent|mihomo-exporter)-[0-9.]+-r[0-9]+\.apk$ ]]
+      [[ $old =~ ^([a-z0-9-]+)-[0-9.]+-r[0-9]+\.apk$ ]]
       name=${BASH_REMATCH[1]}
+      [[ " ${names[*]} " == *" $name "* ]]
       fetch -o "$work/$old" "$url/$old"
       "$apk" verify "${trusted[@]}" "$work/$old"
       if [[ -f $old ]]; then
