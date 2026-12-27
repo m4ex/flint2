@@ -51,4 +51,42 @@ curl -fsS http://127.0.0.1:9091/metrics | grep '^mihomo_exporter_stream_connecte
 
 vmagent forwards total and per-proxy bytes (including `DIRECT`), active connections and stream status every 30 seconds. Per-proxy counters can miss short connections. If an upgrade preserved an older scrape file, merge the `mihomo` job from [scrape.yaml](../packages/vmagent/files/scrape.yaml) and restart vmagent.
 
-For exporter updates, pin the upstream Linux ARM64 archive version and SHA256 in `packages/mihomo-exporter/Makefile` and the extracted binary SHA256 in `build-apk.sh`.
+### Mihomo log metrics
+
+After publishing the feed, upgrade both packages. Replace the example hosts with all known server names and addresses (no ports or brackets). The list is local to the router.
+
+```sh
+apk update
+apk add --upgrade mihomo-exporter vmagent
+uci set mihomo_exporter.main.collect_logs='1'
+uci -q delete mihomo_exporter.main.vps_host || true
+uci add_list mihomo_exporter.main.vps_host='vpn.example.org'
+uci add_list mihomo_exporter.main.vps_host='192.0.2.2'
+uci add_list mihomo_exporter.main.vps_host='2001:db8::1'
+uci commit mihomo_exporter
+/etc/init.d/mihomo-exporter restart
+grep 'dial_errors_total' /etc/vmagent/scrape.yaml
+```
+
+If the last command prints nothing, merge the `mihomo` keep regex from [packages/vmagent/files/scrape.yaml](../packages/vmagent/files/scrape.yaml) into the active file, preserving local jobs. Then run:
+
+```sh
+/etc/init.d/vmagent restart
+curl -fsS http://127.0.0.1:9091/metrics | grep -E '^mihomo_(exporter_stream_connected|log_|dial_errors_total.* [1-9])'
+```
+
+Expect `mihomo_log_stream_up 1` locally and in VictoriaMetrics after the next scrape. The init script defaults `collect_logs` to `1` even for older configs. Set it to `0`, commit and restart the exporter to disable the subscription and omit all five families.
+
+The exporter uses the existing API credentials for `/logs?level=warning`. It keeps only aggregates (77 series maximum). `mihomo_log_messages_total{level}` counts warnings and errors. `mihomo_log_stream_last_message_timestamp_seconds` is local receipt time (zero initially); silence is normal. `mihomo_log_stream_reconnects_total` counts successful reconnects. Retries back off from 1 to 30 seconds. Message and dial counters appear after the first handshake and survive disconnects, but reset on exporter restart. Disconnects, upstream drops and malformed or oversized frames (>64 KiB) can leave gaps; check `up` and stream status alongside rates.
+
+`mihomo_dial_errors_total` counts each recognized TCP/UDP dial message once. Only exact `DIRECT` and `PROXY` groups get named routes. A direct dial is `other` even when the destination is a VPS address. For other routes, `vps` requires an explicit matching adapter endpoint. Include both the server name and its IPs: ambiguous or unconfigured endpoints yield `unknown`. Cancellation may be intentional. Active connections are not an attempt count.
+
+```promql
+# VPS errors per minute, by reason
+60 * sum by (reason) (rate(mihomo_dial_errors_total{job="mihomo",target="vps"}[5m]))
+
+# Estimated count over the Grafana range; use e.g. [1h] outside Grafana
+sum by (reason, route, target) (increase(mihomo_dial_errors_total{job="mihomo"}[$__range]))
+```
+
+For [exporter releases](https://github.com/m4ex/mihomo-exporter/releases), pin the version and Linux ARM64 archive SHA256 from `checksums.txt` in `packages/mihomo-exporter/Makefile`. Reset `PKG_RELEASE` to 1 and update the extracted binary SHA256 in `build-apk.sh`. Run **Build APK repository** without publishing first.

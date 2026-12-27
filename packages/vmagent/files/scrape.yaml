@@ -15,7 +15,7 @@ scrape_configs:
     metric_relabel_configs:
       - action: keep
         source_labels: [__name__]
-        regex: 'mihomo_((proxy_)?(upload|download)_bytes_total|active_connections|exporter_stream_connected)'
+        regex: 'mihomo_((proxy_)?(upload|download)_bytes_total|active_connections|exporter_stream_connected|log_messages_total|dial_errors_total|log_stream_(up|reconnects_total|last_message_timestamp_seconds))'
 
   # Synology: configure auth.yml, then uncomment the desired jobs and set the target.
   # Storage and SMART queries may wake sleeping disks.

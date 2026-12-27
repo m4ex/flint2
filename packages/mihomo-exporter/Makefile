@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=mihomo-exporter
-PKG_VERSION:=0.1.1
+PKG_VERSION:=0.2.0
 PKG_RELEASE:=1
 PKG_LICENSE:=MIT
 PKG_SOURCE:=$(PKG_NAME)_v$(PKG_VERSION)_linux_arm64.tar.gz
-PKG_SOURCE_URL:=https://github.com/tiancheng91/mihomo-exporter/releases/download/v$(PKG_VERSION)/
-PKG_HASH:=79e36a424ffdc36a04bd784e85bf9b4f62c87b600c64d10ec14e199b29ef1c8a
+PKG_SOURCE_URL:=https://github.com/m4ex/mihomo-exporter/releases/download/v$(PKG_VERSION)/
+PKG_HASH:=84cf719dbe1a7cec92a52d09bc6834c25c7129a64a554a1bf77908c9fb68cda2
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -17,7 +17,7 @@ define Package/mihomo-exporter
   SECTION:=net
   CATEGORY:=Network
   TITLE:=Prometheus exporter for Mihomo
-  URL:=https://github.com/tiancheng91/mihomo-exporter
+  URL:=https://github.com/m4ex/mihomo-exporter
   DEPENDS:=@aarch64
   USERID:=mihomoexp:mihomoexp
 endef
