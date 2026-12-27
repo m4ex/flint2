@@ -1,0 +1,43 @@
+# Replace example.com and the documentation IPs on the router only.
+scrape_configs:
+  - job_name: blackbox
+    scrape_interval: 60s
+    scrape_timeout: 10s
+    metrics_path: /probe
+    static_configs:
+      - targets: ['192.0.2.1']
+        labels: {module: icmp_v4, family: ipv4, check: icmp, mode: fixed_ip}
+      - targets: ['2001:db8::1']
+        labels: {module: icmp_v6, family: ipv6, check: icmp, mode: fixed_ip}
+      - targets: ['192.0.2.1:443']
+        labels: {module: tcp_v4, family: ipv4, check: tcp, mode: fixed_ip}
+      - targets: ['[2001:db8::1]:443']
+        labels: {module: tcp_v6, family: ipv6, check: tcp, mode: fixed_ip}
+      - targets: ['https://example.com/', 'https://www.google.com/generate_204', 'https://www.cloudflare.com/cdn-cgi/trace']
+        labels: {module: https_v4, family: ipv4, check: https, mode: default}
+      - targets: ['https://example.com/', 'https://www.google.com/generate_204', 'https://www.cloudflare.com/cdn-cgi/trace']
+        labels: {module: https_v6, family: ipv6, check: https, mode: default}
+      - targets: ['https://192.0.2.1/']
+        labels: {module: https_v4, family: ipv4, check: https, mode: fixed_ip, __param_hostname: example.com}
+      - targets: ['https://[2001:db8::1]/']
+        labels: {module: https_v6, family: ipv6, check: https, mode: fixed_ip, __param_hostname: example.com}
+      - targets: ['1.1.1.1:53', '8.8.8.8:53']
+        labels: {module: dns_udp_v4_a, family: ipv4, check: dns_udp_a, mode: default}
+      - targets: ['[2606:4700:4700::1111]:53', '[2001:4860:4860::8888]:53']
+        labels: {module: dns_tcp_v6_aaaa, family: ipv6, check: dns_tcp_aaaa, mode: default}
+      # Adjust query_name and proxy_url in blackbox.yml first.
+      - targets: ['127.0.0.1:53']
+        labels: {module: dns_home, family: ipv4, check: dns_udp_a, mode: local}
+      - targets: ['https://example.com/']
+        labels: {module: https_proxy, family: unknown, check: https, mode: proxy}
+    relabel_configs:
+      - {source_labels: [__address__], target_label: __param_target}
+      - {source_labels: [__address__], target_label: target}
+      - {source_labels: [__address__], target_label: instance}
+      - {source_labels: [module], target_label: __param_module}
+      - {target_label: vantage, replacement: flint2}
+      - {target_label: __address__, replacement: '127.0.0.1:9115'}
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        action: keep
+        regex: 'probe_(success|duration_seconds|ip_protocol|dns_lookup_time_seconds|dns_answer_rrs|icmp_duration_seconds|http_status_code|http_duration_seconds|ssl_earliest_cert_expiry)'

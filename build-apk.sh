@@ -6,7 +6,7 @@ source ./openwrt.sh
 path=$(apk_path "$OPENWRT_BRANCH")
 site=$PWD/build/pages
 repo=$site/$path
-names=(vmagent mihomo-exporter prometheus-node-exporter-lua-nlbwmon prometheus-snmp-exporter)
+names=(vmagent mihomo-exporter prometheus-node-exporter-lua-nlbwmon prometheus-snmp-exporter prometheus-blackbox-exporter)
 src=$PWD/packages
 
 work=$(mktemp -d)
@@ -99,6 +99,7 @@ for i in "${!names[@]}"; do
   "$apk" extract "${trusted[@]}" --destination "$work/$name" "$pkg"
   bin=$work/$name/usr/bin/$name
   case $name in
+    prometheus-blackbox-exporter) digest=b98fc66133a29ae9bd1bda87ed198bf65fc22204bc22076ab564a1d9a01cf61e ;;
     prometheus-node-exporter-lua-nlbwmon)
       cmp "$src/$name/files/nlbwmon.lua" "$work/$name/usr/lib/lua/prometheus-collectors/nlbwmon.lua"
       continue ;;
@@ -110,6 +111,14 @@ for i in "${!names[@]}"; do
   file "$bin" | grep 'ARM aarch64.*statically linked'
   qemu-aarch64 "$bin" --version 2>&1 | grep -F "$version"
 done
+
+bb=$work/prometheus-blackbox-exporter
+config=$bb/etc/prometheus-blackbox-exporter/blackbox.yml
+cmp "$src/prometheus-blackbox-exporter/files/blackbox.yml" "$config"
+bash "$src/../tests/blackbox.sh" "$config" qemu-aarch64 "$bb/usr/bin/prometheus-blackbox-exporter"
+qemu-aarch64 "$work/vmagent/usr/bin/vmagent" \
+  -promscrape.config="$src/../docs/blackbox-vmagent.yaml" \
+  -promscrape.config.dryRun -remoteWrite.url=http://127.0.0.1/api/v1/write
 
 snmp=$work/prometheus-snmp-exporter
 conf=$snmp/etc/prometheus-snmp-exporter

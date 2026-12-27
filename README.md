@@ -8,6 +8,8 @@ Get the latest sysupgrade image from [Releases](https://github.com/m4ex/flint2/r
 
 `full` also includes `snmp-utils-ssl` and SNMP Exporter (disabled, `127.0.0.1:9116`). Set SNMPv3 credentials in `/etc/prometheus-snmp-exporter/auth.yml` (`root:snmpexp`, `0640`) and enable `prometheus_snmp_exporter.main.enabled` in UCI. Modules live alongside credentials in `snmp.yml`. Uncomment the [vmagent jobs](packages/vmagent/files/scrape.yaml) in `/etc/vmagent/scrape.yaml` for Synology system and storage (60s each) or SMART (1h). Upgrades preserve local edits; merge new examples manually.
 
+`full` includes [Blackbox Exporter](docs/blackbox-exporter.md) (disabled, `127.0.0.1:9115`). Publish the updated APK feed before building `full`.
+
 ## Build
 
 Run [Build firmware](https://github.com/m4ex/flint2/actions/workflows/build.yml). By default, firmware and APK builds each select the newest stable patch of `OPENWRT_BRANCH` in `openwrt.sh`. For a one-off firmware build, enter a branch, an exact release or `latest` for the newest stable release across branches. Uncheck **Publish release** to test a new branch.

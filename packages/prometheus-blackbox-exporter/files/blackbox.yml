@@ -1,0 +1,97 @@
+modules:
+  icmp_v4:
+    prober: icmp
+    timeout: 3s
+    icmp: {preferred_ip_protocol: ip4, ip_protocol_fallback: false}
+  icmp_v6:
+    prober: icmp
+    timeout: 3s
+    icmp: {preferred_ip_protocol: ip6, ip_protocol_fallback: false}
+  tcp_v4:
+    prober: tcp
+    timeout: 5s
+    tcp: {preferred_ip_protocol: ip4, ip_protocol_fallback: false}
+  tcp_v6:
+    prober: tcp
+    timeout: 5s
+    tcp: {preferred_ip_protocol: ip6, ip_protocol_fallback: false}
+
+  # For IP targets pass hostname=... to set both Host and TLS SNI.
+  https_v4:
+    prober: http
+    timeout: 8s
+    http: &https
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
+      fail_if_not_ssl: true
+      follow_redirects: false
+      body_size_limit: 1MB
+  https_v6:
+    prober: http
+    timeout: 8s
+    http:
+      <<: *https
+      preferred_ip_protocol: ip6
+  https_proxy:
+    prober: http
+    timeout: 8s
+    http:
+      fail_if_not_ssl: true
+      follow_redirects: false
+      body_size_limit: 1MB
+      proxy_url: http://127.0.0.1:7890  # Adjust to the local HTTP/mixed port.
+      skip_resolve_phase_with_proxy: true
+
+  # The target is the resolver. Replace the example name and both address patterns on the router.
+  dns_udp_v4_a:
+    prober: dns
+    timeout: 4s
+    dns: &a
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
+      transport_protocol: udp
+      query_name: example.com
+      query_type: A
+      valid_rcodes: [NOERROR]
+      validate_answer_rrs:
+        fail_if_none_matches_regexp: ['\sA\s+192\.0\.2\.1$']
+  dns_udp_v4_aaaa:
+    prober: dns
+    timeout: 4s
+    dns: &aaaa
+      <<: *a
+      query_type: AAAA
+      validate_answer_rrs:
+        fail_if_none_matches_regexp: ['\sAAAA\s+2001:db8::1$']
+  dns_udp_v6_a:
+    prober: dns
+    timeout: 4s
+    dns: {<<: *a, preferred_ip_protocol: ip6}
+  dns_udp_v6_aaaa:
+    prober: dns
+    timeout: 4s
+    dns: {<<: *aaaa, preferred_ip_protocol: ip6}
+  dns_tcp_v4_a:
+    prober: dns
+    timeout: 5s
+    dns: {<<: *a, transport_protocol: tcp}
+  dns_tcp_v4_aaaa:
+    prober: dns
+    timeout: 5s
+    dns: {<<: *aaaa, transport_protocol: tcp}
+  dns_tcp_v6_a:
+    prober: dns
+    timeout: 5s
+    dns: {<<: *a, transport_protocol: tcp, preferred_ip_protocol: ip6}
+  dns_tcp_v6_aaaa:
+    prober: dns
+    timeout: 5s
+    dns: {<<: *aaaa, transport_protocol: tcp, preferred_ip_protocol: ip6}
+  dns_home:
+    prober: dns
+    timeout: 4s
+    dns:
+      <<: *a
+      query_name: router.home.arpa  # Replace with an existing local record.
+      validate_answer_rrs:
+        fail_if_none_matches_regexp: ['\sA\s+[0-9.]+$']

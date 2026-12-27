@@ -1,6 +1,7 @@
 # Monitoring
 vmagent
 mihomo-exporter
+prometheus-blackbox-exporter
 prometheus-snmp-exporter
 snmp-utils-ssl
 nlbwmon

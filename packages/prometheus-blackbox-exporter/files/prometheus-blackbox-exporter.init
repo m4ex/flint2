@@ -1,0 +1,42 @@
+#!/bin/sh /etc/rc.common
+
+START=98
+USE_PROCD=1
+
+configure_icmp() {
+	local low high gid
+	read -r low high || return 1
+	[ "$low $high" = '1 0' ] || return 0
+	gid=$(id -g blackboxexp) || return 1
+	sysctl -w "net.ipv4.ping_group_range=$gid $gid" >/dev/null
+}
+
+start_service() {
+	local enabled allow_icmp listen level config default=/etc/prometheus-blackbox-exporter/blackbox.yml
+	config_load prometheus_blackbox_exporter
+	config_get_bool enabled main enabled 0
+	[ "$enabled" = 1 ] || return 0
+	config_get_bool allow_icmp main allow_icmp 0
+	config_get listen main listen_address 127.0.0.1:9115
+	config_get level main log_level warn
+	config_get config main config_file "$default"
+
+	if [ "$config" = "$default" ]; then
+		chown root:blackboxexp "$config" && chmod 0640 "$config" || return 1
+	fi
+	if [ "$allow_icmp" = 1 ]; then
+		configure_icmp < /proc/sys/net/ipv4/ping_group_range || logger -t prometheus-blackbox-exporter 'Could not configure ICMP ping sockets'
+	fi
+	procd_open_instance main
+	procd_set_param user blackboxexp
+	procd_set_param command /usr/bin/prometheus-blackbox-exporter \
+		"--web.listen-address=$listen" "--config.file=$config" \
+		"--log.level=$level" "--log.prober=$level" --history.limit=5
+	procd_set_param respawn
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+reload_service() {
+	procd_send_signal prometheus-blackbox-exporter main HUP
+}
