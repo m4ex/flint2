@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=mihomo-exporter
-PKG_VERSION:=0.2.0
+PKG_VERSION:=0.3.0
 PKG_RELEASE:=1
 PKG_LICENSE:=MIT
 PKG_SOURCE:=$(PKG_NAME)_v$(PKG_VERSION)_linux_arm64.tar.gz
 PKG_SOURCE_URL:=https://github.com/m4ex/mihomo-exporter/releases/download/v$(PKG_VERSION)/
-PKG_HASH:=84cf719dbe1a7cec92a52d09bc6834c25c7129a64a554a1bf77908c9fb68cda2
+PKG_HASH:=9a2198f140e1634ed1a794b7174342f2da75c8d16015d7427773bdde0d3a2ea5
 
 include $(INCLUDE_DIR)/package.mk
 

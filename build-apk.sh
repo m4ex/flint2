@@ -105,7 +105,7 @@ for i in "${!names[@]}"; do
       continue ;;
     prometheus-snmp-exporter) digest=4d937cdbdd766a398b9402e1427d348a5c1b5e2200a78bcb751a7a5e4e913696 ;;
     vmagent) digest=ac6a052c9c3ebba50a61cf76df26945b09a5e394a728870f2834f56fea138cca ;;
-    mihomo-exporter) digest=4d51b27b3785b19933b92e8853e4763541fe21533cc13acb6e1e450df6a9e6db ;;
+    mihomo-exporter) digest=b1c636d8cc5c240b7cc022b70f75654efb1db55125ed682cb500c0dea391fa64 ;;
   esac
   echo "$digest  $bin" | sha256sum -c -
   file "$bin" | grep 'ARM aarch64.*statically linked'

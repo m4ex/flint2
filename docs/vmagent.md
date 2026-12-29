@@ -49,15 +49,38 @@ The exporter starts by default, reads `nikki.mixin.api_secret` at startup and co
 curl -fsS http://127.0.0.1:9091/metrics | grep '^mihomo_exporter_stream_connected'
 ```
 
-vmagent forwards total and per-proxy bytes (including `DIRECT`), active connections and stream status every 30 seconds. Per-proxy counters can miss short connections. If an upgrade preserved an older scrape file, merge the `mihomo` job from [scrape.yaml](../packages/vmagent/files/scrape.yaml) and restart vmagent.
+vmagent scrapes all exporter metrics every 30 seconds. Labels include client IPs and group and proxy names. Keep the listener on loopback and restrict access to remote storage. Temporary IPv6 addresses can create multiple series per device. Per-proxy counters can miss short connections.
+
+### Upgrading to mihomo-exporter 0.3.0 and vmagent 1.112.0-r6
+
+Run `apk update` and `apk add --upgrade mihomo-exporter vmagent`. If APK preserved a customized `/etc/vmagent/scrape.yaml`, remove the old `metric_relabel_configs` **keep** filter from the `mihomo` job only. Compare with [scrape.yaml](../packages/vmagent/files/scrape.yaml); preserve local jobs, targets and intervals. Keep existing `vps_host` entries in `/etc/config/mihomo_exporter`.
+
+The `main` section uses these defaults even when an older config lacks the options:
+
+```uci
+option collect_proxies '1'
+option proxy_poll_interval '15s'
+option enable_clients '1'
+option enable_client_proxy '1'
+```
+
+`collect_proxies` reads `/proxies` and existing health checks without initiating tests. `enable_clients` controls per-IP traffic; disabling it also disables client/proxy pairs. Set only `enable_client_proxy` to `0` to keep per-IP totals without the pairs.
+
+After editing, restart the exporter and reload the scrape configuration. Check after one poll and one scrape:
+
+```sh
+/etc/init.d/mihomo-exporter restart
+curl -fsS -X POST http://127.0.0.1:8429/-/reload
+curl -fsS http://127.0.0.1:9091/metrics | grep -E '^mihomo_proxy_(collector_up|group_selected|group_member_alive)'
+```
+
+Expect `mihomo_proxy_collector_up 1` locally and in VictoriaMetrics. Query `mihomo_proxy_group_selected{job="mihomo"} == 1` for the member selected for new connections. Check `mihomo_proxy_group_member_alive` separately: fallback can select its first member even if all checks failed. Short switches between scrapes may be missed.
 
 ### Mihomo log metrics
 
-After publishing the feed, upgrade both packages. Replace the example hosts with all known server names and addresses (no ports or brackets). The list is local to the router.
+For initial setup, replace the example hosts with all known server names and addresses (no ports or brackets). The list is local to the router.
 
 ```sh
-apk update
-apk add --upgrade mihomo-exporter vmagent
 uci set mihomo_exporter.main.collect_logs='1'
 uci -q delete mihomo_exporter.main.vps_host || true
 uci add_list mihomo_exporter.main.vps_host='vpn.example.org'
@@ -65,13 +88,6 @@ uci add_list mihomo_exporter.main.vps_host='192.0.2.2'
 uci add_list mihomo_exporter.main.vps_host='2001:db8::1'
 uci commit mihomo_exporter
 /etc/init.d/mihomo-exporter restart
-grep 'dial_errors_total' /etc/vmagent/scrape.yaml
-```
-
-If the last command prints nothing, merge the `mihomo` keep regex from [packages/vmagent/files/scrape.yaml](../packages/vmagent/files/scrape.yaml) into the active file, preserving local jobs. Then run:
-
-```sh
-/etc/init.d/vmagent restart
 curl -fsS http://127.0.0.1:9091/metrics | grep -E '^mihomo_(exporter_stream_connected|log_|dial_errors_total.* [1-9])'
 ```
 
