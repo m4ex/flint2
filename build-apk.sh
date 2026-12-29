@@ -12,9 +12,17 @@ src=$PWD/packages
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-if [[ ${1:-} == build ]]; then
+if [[ ${1:-} == build || ${1:-} == tools ]]; then
   # Select the SDK from the signed release checksums.
-  version=$(openwrt_version "$OPENWRT_BRANCH")
+  if [[ $1 == build ]]; then
+    version=$(openwrt_version "$OPENWRT_BRANCH")
+    mkdir -p build
+    echo "$version" > build/sdk-version
+  else
+    # Never run host executables supplied by a CI artifact when signing.
+    version=$(<build/sdk-version)
+    [[ $version =~ ^[0-9]{2}\.[0-9]{2}\.[0-9]+$ && ${version%.*} == "$OPENWRT_BRANCH" ]]
+  fi
   base=$OPENWRT_RELEASES/$version/targets/$OPENWRT_TARGET
   printf 'OpenWrt SDK %s, target %s\n' "$version" "$OPENWRT_TARGET"
   verify_release "$base" "$work"
@@ -32,21 +40,23 @@ if [[ ${1:-} == build ]]; then
   tar --zstd -xf "$archive"
   cd - >/dev/null
 
-  # Install the upstream ARM64 binaries without compiling Go.
   sdk=$work/${archive%.tar.zst}
+  # OpenWrt bundles apk as a launcher next to the hidden executable.
+  mkdir -p build/host/bin
+  cp "$sdk/staging_dir/host/bin/"{apk,.apk.bin} build/host/bin/
+  cp -a "$sdk/staging_dir/host/lib" build/host/
+  build/host/bin/apk --version
+  if [[ $1 == tools ]]; then
+    exit 0
+  fi
+
+  # Install the upstream ARM64 binaries without compiling Go.
   cp -R "${names[@]/#/packages/}" "$sdk/package/"
   printf 'CONFIG_PACKAGE_%s=m\n' "${names[@]}" > "$sdk/.config"
   make -C "$sdk" defconfig
   for name in "${names[@]}"; do
     make -C "$sdk" "package/$name/compile" V=s
   done
-
-  # OpenWrt bundles apk as a launcher next to the hidden executable.
-  mkdir -p build/host/bin
-  cp "$sdk/staging_dir/host/bin/"{apk,.apk.bin} build/host/bin/
-  cp -a "$sdk/staging_dir/host/lib" build/host/
-  build/host/bin/apk --version
-
   for name in "${names[@]}"; do
     mapfile -t built < <(find "$sdk/bin" -type f -name "$name-*.apk")
     [[ ${#built[@]} == 1 ]]

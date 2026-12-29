@@ -12,7 +12,9 @@ Get the latest sysupgrade image from [Releases](https://github.com/m4ex/flint2/r
 
 ## Build
 
-Run [Build firmware](https://github.com/m4ex/flint2/actions/workflows/build.yml). By default, firmware and APK builds each select the newest stable patch of `OPENWRT_BRANCH` in `openwrt.sh`. For a one-off firmware build, enter a branch, an exact release or `latest` for the newest stable release across branches. Uncheck **Publish release** to test a new branch.
+Pushes to any branch in this repository build firmware and APKs independently when their inputs change. Only successful `master` builds qualify for publication. Run [Build firmware](https://github.com/m4ex/flint2/actions/workflows/build.yml) manually for a new OpenWrt patch. By default, both builds select the newest stable patch of `OPENWRT_BRANCH` in `openwrt.sh`. For a one-off firmware build, enter a branch, an exact release or `latest` for the newest stable release across branches.
+
+Actions keeps build artifacts for 30 days. Only [release tags](AGENTS.md#ci-and-releases) publish reviewed builds: `fw-25.12.7-1` for firmware or `apk-2026.12.30.1` for the package feed. Publishing packages does not trigger a firmware build.
 
 Local builds require Linux x86-64, unprivileged user namespaces and the dependencies listed in the workflow:
 

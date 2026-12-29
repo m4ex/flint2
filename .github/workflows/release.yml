@@ -1,0 +1,84 @@
+name: Publish tagged build
+
+on:
+  push:
+    tags: ['apk-*', 'fw-*']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-${{ startsWith(github.ref_name, 'apk-') && 'apk' || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    if: github.ref_type == 'tag' && github.event.created && startsWith(github.ref_name, 'apk-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch verified APK build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/release-artifact.sh
+      - name: Prepare trusted signing tools
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y zstd qemu-user dnsmasq-base python3-yaml
+          bash build-apk.sh tools
+      - name: Sign and validate repository
+        env:
+          PUBLISH: 'true'
+          APK_SIGNING_KEY: ${{ secrets.APK_SIGNING_KEY }}
+          APK_KEY_SHA256: ${{ vars.APK_KEY_SHA256 }}
+        run: bash build-apk.sh sign
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/pages
+
+  deploy:
+    needs: apk
+    runs-on: ubuntu-24.04
+    environment: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/deploy-pages@v5
+
+  firmware:
+    if: github.ref_type == 'tag' && github.event.created && startsWith(github.ref_name, 'fw-')
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch verified firmware build
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/release-artifact.sh
+      - name: Publish GitHub release
+        working-directory: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
+          ARTIFACT: ${{ steps.source.outputs.artifact }}
+        run: |
+          sha256sum -c SHA256SUMS
+          for variant in base full; do
+            jq -e --arg v "$VERSION" '(.version.release // .version.version) == $v' \
+              "$ARTIFACT-$variant-metadata.json"
+          done
+          gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
+            --title "Flint 2 · OpenWrt $VERSION · revision ${GITHUB_REF_NAME##*-}" \
+            --notes-file summary.md *.bin *.manifest *-metadata.json *-packages.requested SHA256SUMS

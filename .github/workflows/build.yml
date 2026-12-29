@@ -1,15 +1,23 @@
 name: Build firmware
 
 on:
+  push:
+    branches: ['**']
+    paths:
+      - packages.txt
+      - packages-full.txt
+      - build.sh
+      - openwrt.sh
+      - .github/workflows/build.yml
   workflow_dispatch:
     inputs:
       version:
         description: OpenWrt branch, exact release or latest (blank for project default)
         type: string
-      publish:
-        description: Publish release
-        type: boolean
-        default: true
+
+concurrency:
+  group: firmware-ci-${{ github.ref }}-${{ inputs.version || 'default' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -18,8 +26,6 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    outputs:
-      artifact: ${{ steps.result.outputs.artifact }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -97,26 +103,3 @@ jobs:
           path: build/firmware/
           if-no-files-found: error
           retention-days: 30
-
-  release:
-    if: inputs.publish
-    needs: build
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v7
-        with:
-          name: ${{ needs.build.outputs.artifact }}
-          path: firmware
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.artifact }}
-        run: |
-          cd firmware
-          sha256sum -c SHA256SUMS
-          version=$(jq -er '.version.release // .version.version' *-base-metadata.json)
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Flint 2 · OpenWrt $version · #$GITHUB_RUN_NUMBER" \
-            --notes-file summary.md *.bin *.manifest *-metadata.json *-packages.requested SHA256SUMS

@@ -10,7 +10,7 @@ gh secret set APK_SIGNING_KEY -R m4ex/flint2 < private.pem
 gh variable set APK_KEY_SHA256 -R m4ex/flint2 --body "$(shasum -a 256 public.pem | awk '{print $1}')"
 ```
 
-Run **Build APK repository** with publishing off (temporary key), then publish from the default branch. Run **Build firmware** without publishing first. Check both manifests and `sha256sum -c SHA256SUMS` before release.
+Allow `apk-*` tags in the `github-pages` environment deployment rules. Restrict creation, updates and deletion of release tags to trusted maintainers. **Build APK repository** validates copies with a temporary key and keeps the unsigned APKs for 30 days. After reviewing a successful `master` build, push a new `apk-YYYY.MM.DD.N` tag on that commit. [Publish tagged build](../.github/workflows/release.yml) verifies the archive, obtains signing tools from the signed SDK and publishes the signed feed to Pages. See [CI and releases](../AGENTS.md#ci-and-releases).
 
 For upstream updates change `PKG_VERSION`, `PKG_HASH` in `packages/vmagent/Makefile` and the `vmagent-prod` checksum in `build-apk.sh` using the matching official `vmutils-linux-arm64-vVERSION_checksums.txt`. Reset `PKG_RELEASE` to 1. For packaging changes increment `PKG_RELEASE`. Publish the feed independently of firmware.
 
@@ -105,4 +105,4 @@ The exporter uses the existing API credentials for `/logs?level=warning`. It kee
 sum by (reason, route, target) (increase(mihomo_dial_errors_total{job="mihomo"}[$__range]))
 ```
 
-For [exporter releases](https://github.com/m4ex/mihomo-exporter/releases), pin the version and Linux ARM64 archive SHA256 from `checksums.txt` in `packages/mihomo-exporter/Makefile`. Reset `PKG_RELEASE` to 1 and update the extracted binary SHA256 in `build-apk.sh`. Run **Build APK repository** without publishing first.
+For [exporter releases](https://github.com/m4ex/mihomo-exporter/releases), pin the version and Linux ARM64 archive SHA256 from `checksums.txt` in `packages/mihomo-exporter/Makefile`. Reset `PKG_RELEASE` to 1 and update the extracted binary SHA256 in `build-apk.sh`. Review **Build APK repository** before tagging.
